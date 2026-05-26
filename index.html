@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full bg-slate-950">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AlipzzyTrack - Phone OSINT & Tracking Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Leaflet CSS & JS for Interactive Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <style>
+        /* Custom Glowing & Cyberpunk animations */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.33); opacity: 1; }
+            80%, 100% { opacity: 0; }
+        }
+        @keyframes scan-line {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(100%); }
+        }
+        .radar-pulse {
+            position: relative;
+        }
+        .radar-pulse::before {
+            content: '';
+            position: absolute;
+            width: 300%;
+            height: 300%;
+            left: -100%;
+            top: -100%;
+            border-radius: 50%;
+            background-color: rgba(6, 182, 212, 0.25);
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.610, 0.355, 1) infinite;
+        }
+        .scanning-hud::after {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(to bottom, rgba(6, 182, 212, 0), rgba(6, 182, 212, 0.8), rgba(6, 182, 212, 0));
+            animation: scan-line 3s linear infinite;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+        /* Dark Theme Leaflet Customization */
+        .leaflet-container {
+            background: #020617 !important;
+        }
+        .leaflet-tile {
+            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #020617;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+    </style>
+</head>
+<body class="h-full text-slate-100 font-sans flex flex-col overflow-x-hidden">
+
+    <!-- Header / Navbar -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-50">
+        <div class="flex items-center space-x-3">
+            <div class="p-2 bg-cyan-500/10 rounded-lg text-cyan-400 border border-cyan-500/20">
+                <i data-lucide="shield-alert" class="w-6 h-6 animate-pulse"></i>
+            </div>
+            <div>
+                <h1 class="font-mono font-bold text-lg tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-400">ALIPZZYTRACK OSINT</h1>
+                <p class="text-xs text-slate-400">Terminal Analisis Seluler & Geolokasi Terenkripsi</p>
+            </div>
+        </div>
+        <div class="flex items-center space-x-4">
+            <button onclick="toggleSound()" id="sound-toggle" class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-950/80 border border-slate-800 rounded-full text-xs font-mono text-emerald-400 hover:bg-slate-900 transition-all">
+                <i data-lucide="volume-2" class="w-4 h-4" id="sound-icon"></i>
+                <span id="sound-status">AUDIO ON</span>
+            </button>
+            <div class="hidden sm:flex items-center space-x-2 text-xs font-mono px-3 py-1.5 bg-slate-950/80 border border-slate-800 rounded-full text-slate-400">
+                <span class="w-2 h-2 rounded-full bg-cyan-500 animate-ping"></span>
+                <span>SECURE CONNECTED</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-6 max-w-7xl mx-auto w-full">
+        
+        <!-- Left Panel: Input, Logs, and Social Profile Checks -->
+        <div class="lg:col-span-4 flex flex-col space-y-6">
+            
+            <!-- Tracking Form Card -->
+            <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-5 backdrop-blur-md">
+                <h2 class="font-mono text-sm font-semibold text-cyan-400 mb-4 flex items-center gap-2">
+                    <i data-lucide="search-code" class="w-4 h-4"></i> ENTRY PROTOCOL
+                </h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-mono text-slate-400 mb-1.5">KODE NEGARA</label>
+                        <select id="country-code" class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500 font-mono">
+                            <option value="+62">🇮🇩 Indonesia (+62)</option>
+                            <option value="+60">🇲🇾 Malaysia (+60)</option>
+                            <option value="+65">🇸🇬 Singapura (+65)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-mono text-slate-400 mb-1.5">NOMOR TELEPON TARGET</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 text-sm font-mono">
+                                <i data-lucide="phone" class="w-4 h-4"></i>
+                            </span>
+                            <input type="text" id="phone-input" placeholder="08xxxxxxxxxx" 
+                                   class="w-full bg-slate-950 border border-slate-800 text-slate-100 rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500 font-mono placeholder:text-slate-600">
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-1.5 font-mono">Sistem akan memetakan data HLR, operator kartu, serta mengalkulasikan koordinat simulasi secara terenkripsi.</p>
+                    </div>
+
+                    <button id="btn-track" onclick="startTracking()" class="w-full bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-mono font-bold text-sm py-3 px-4 rounded-lg transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0 shadow-lg shadow-cyan-950/50 flex items-center justify-center gap-2">
+                        <i data-lucide="radar" class="w-4 h-4" id="radar-icon"></i> <span id="btn-text">MULAI PELACAKAN</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Logs / Terminal -->
+            <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-5 flex-1 flex flex-col min-h-[250px] max-h-[350px] lg:max-h-none overflow-hidden backdrop-blur-md">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="font-mono text-sm font-semibold text-emerald-400 flex items-center gap-2">
+                        <i data-lucide="terminal" class="w-4 h-4"></i> ALIPZZY CONSOLE LOGS
+                    </h2>
+                    <button onclick="clearConsole()" class="text-[10px] font-mono text-slate-500 hover:text-red-400 transition-all">CLEAR</button>
+                </div>
+                <div id="terminal-logs" class="bg-slate-950 rounded-lg p-3 flex-1 overflow-y-auto font-mono text-xs text-slate-300 space-y-2 border border-slate-900">
+                    <div class="text-slate-500">// System initialized. Awaiting encryption input...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Map & Detail Diagnostics -->
+        <div class="lg:col-span-8 flex flex-col space-y-6">
+            
+            <!-- Map Container with overlay scanning grid -->
+            <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-4 flex flex-col h-[350px] lg:h-[450px] relative overflow-hidden backdrop-blur-md">
+                <div class="absolute top-6 right-6 z-[1000] bg-slate-950/90 border border-slate-800 rounded-lg p-3 backdrop-blur-sm shadow-xl font-mono text-[10px] min-w-[200px]">
+                    <div class="flex items-center gap-1.5 text-cyan-400 font-semibold mb-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse"></span> GEOLOCATION STATUS
+                    </div>
+                    <div id="telemetry-coord" class="text-slate-400 space-y-0.5">Lat: 0.0000<br>Lng: 0.0000<br>Status: INACTIVE</div>
+                </div>
+
+                <div id="scanning-hud" class="absolute inset-0 pointer-events-none z-[999] opacity-0 transition-opacity duration-500 scanning-hud"></div>
+                
+                <div id="map" class="w-full h-full rounded-lg border border-slate-800"></div>
+            </div>
+
+            <!-- Diagnostics Data -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                
+                <!-- Operator Info -->
+                <div class="bg-slate-900/30 border border-slate-800/80 rounded-xl p-4 flex items-start gap-4">
+                    <div class="p-3 bg-cyan-500/10 rounded-lg text-cyan-400 border border-cyan-500/20">
+                        <i data-lucide="cpu" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] font-mono text-slate-400">PROVIDER & KARTU</span>
+                        <span id="diag-provider" class="text-sm font-bold font-mono tracking-wide text-slate-200">-</span>
+                        <span id="diag-card" class="block text-xs font-mono text-cyan-400 mt-0.5">-</span>
+                    </div>
+                </div>
+
+                <!-- Device Info -->
+                <div class="bg-slate-900/30 border border-slate-800/80 rounded-xl p-4 flex items-start gap-4">
+                    <div class="p-3 bg-indigo-500/10 rounded-lg text-indigo-400 border border-indigo-500/20">
+                        <i data-lucide="smartphone" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] font-mono text-slate-400">MODEL HP & OS</span>
+                        <span id="diag-device" class="text-sm font-bold font-mono tracking-wide text-slate-200">-</span>
+                        <span id="diag-os" class="block text-xs font-mono text-indigo-400 mt-0.5">-</span>
+                    </div>
+                </div>
+
+                <!-- Network Telemetry -->
+                <div class="bg-slate-900/30 border border-slate-800/80 rounded-xl p-4 flex items-start gap-4">
+                    <div class="p-3 bg-emerald-500/10 rounded-lg text-emerald-400 border border-emerald-500/20">
+                        <i data-lucide="radio" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] font-mono text-slate-400">SIGNAL & TELEMETRI</span>
+                        <span id="diag-signal" class="text-sm font-bold font-mono tracking-wide text-slate-200">-</span>
+                        <span id="diag-ip" class="block text-xs font-mono text-emerald-400 mt-0.5">-</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Social Media footprint check (Addition for completeness) -->
+            <div id="extra-diagnostics" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                
+                <!-- Social footprint info -->
+                <div class="bg-slate-900/30 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+                    <h3 class="font-mono text-xs text-slate-400 mb-3 flex items-center gap-1.5">
+                        <i data-lucide="fingerprint" class="w-4 h-4 text-cyan-400"></i> DIGITAL FOOTPRINT PROFILE
+                    </h3>
+                    <div class="grid grid-cols-2 gap-2 text-xs font-mono text-slate-300">
+                        <div class="bg-slate-950 p-2 rounded border border-slate-900">
+                            <span class="text-[10px] text-slate-500 block">WHATSAPP:</span>
+                            <span id="prof-wa" class="font-bold text-slate-400">-</span>
+                        </div>
+                        <div class="bg-slate-950 p-2 rounded border border-slate-900">
+                            <span class="text-[10px] text-slate-500 block">TELEGRAM:</span>
+                            <span id="prof-tele" class="font-bold text-slate-400">-</span>
+                        </div>
+                        <div class="bg-slate-950 p-2 rounded border border-slate-900">
+                            <span class="text-[10px] text-slate-500 block">LEAK HISTORY:</span>
+                            <span id="prof-leaks" class="font-bold text-slate-400">-</span>
+                        </div>
+                        <div class="bg-slate-950 p-2 rounded border border-slate-900">
+                            <span class="text-[10px] text-slate-500 block">ISP CARRIER:</span>
+                            <span id="prof-isp" class="font-bold text-slate-400">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Button Grid -->
+                <div class="bg-slate-900/30 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-center space-y-3">
+                    <p class="text-xs font-mono text-slate-400 text-center">
+                        Ekspor seluruh log analisis dan telemetri lokasi ke dalam format file Laporan Rahasia.
+                    </p>
+                    <button id="btn-download" disabled onclick="downloadReport()" class="w-full bg-slate-950 border border-slate-800 text-slate-400 font-mono text-xs py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 cursor-not-allowed hover:bg-slate-900 hover:text-white">
+                        <i data-lucide="download" class="w-4 h-4"></i> DOWNLOAD INVESTIGATION REPORT
+                    </button>
+                    <div id="notif-box" class="hidden text-center text-[10px] text-emerald-400 font-mono py-1 bg-emerald-950/30 border border-emerald-900/40 rounded">
+                        Laporan Siap Diunduh!
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Disclaimer Info -->
+            <div class="bg-slate-950/50 border border-slate-900 rounded-xl p-4 text-xs text-slate-500 font-mono leading-relaxed">
+                <span class="text-slate-300 font-bold flex items-center gap-1.5 mb-1">
+                    <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-400"></i> INFORMASI ALIPZZYTRACK:
+                </span>
+                Sistem mendeteksi <span class="text-cyan-400">Home Location Register (HLR)</span> regional asal terdaftarnya kartu perdana secara akurat berdasarkan prefix nomor ponsel terdaftar. Lokasi spesifik lokal, detail chipset HP, level sinyal, alamat IP, dan profil digital di atas dimuat melalui skema simulasi investigasi deterministik guna kepentingan edukasi, demonstrasi keamanan operasional, dan simulasi telekomunikasi digital.
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-900 bg-slate-950 text-slate-600 py-4 text-center text-xs font-mono">
+        &copy; 2026 AlipzzyTrack OSINT Labs. All rights reserved. For Simulated Educational Scenarios Only.
+    </footer>
+
+    <!-- Logic Script -->
+    <script>
+        // Init Lucide Icons
+        lucide.createIcons();
+
+        // Sound configuration settings
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playBeep(freq, duration, type = 'sine') {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                // Smooth envelope
+                gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (err) {
+                console.warn("Audio Context blocked or failed.", err);
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const statusText = document.getElementById('sound-status');
+            const icon = document.getElementById('sound-icon');
+            if (soundEnabled) {
+                statusText.innerText = "AUDIO ON";
+                statusText.classList.remove('text-red-400');
+                statusText.classList.add('text-emerald-400');
+                icon.setAttribute('data-lucide', 'volume-2');
+                playBeep(880, 0.15, 'sine');
+            } else {
+                statusText.innerText = "AUDIO MUTED";
+                statusText.classList.remove('text-emerald-400');
+                statusText.classList.add('text-red-400');
+                icon.setAttribute('data-lucide', 'volume-x');
+            }
+            lucide.createIcons();
+        }
+
+        // Expanded Prefix Database (Indonesia)
+        const indonesianPrefixes = {
+            '0811': { provider: 'Telkomsel', card: 'Halo (Postpaid)', color: 'text-red-400' },
+            '0812': { provider: 'Telkomsel', card: 'simPATI / Loop', color: 'text-red-400' },
+            '0813': { provider: 'Telkomsel', card: 'simPATI', color: 'text-red-400' },
+            '0821': { provider: 'Telkomsel', card: 'simPATI', color: 'text-red-400' },
+            '0822': { provider: 'Telkomsel', card: 'Loop', color: 'text-red-400' },
+            '0852': { provider: 'Telkomsel', card: 'Kartu As', color: 'text-red-400' },
+            '0853': { provider: 'Telkomsel', card: 'Kartu As', color: 'text-red-400' },
+            '0823': { provider: 'Telkomsel', card: 'Kartu As', color: 'text-red-400' },
+            '0851': { provider: 'Telkomsel', card: 'By.U / AS', color: 'text-red-400' },
+            
+            '0814': { provider: 'Indosat Ooredoo', card: 'Broadband M2', color: 'text-yellow-400' },
+            '0815': { provider: 'Indosat Ooredoo', card: 'Matrix / Mentari', color: 'text-yellow-400' },
+            '0816': { provider: 'Indosat Ooredoo', card: 'Matrix / Mentari', color: 'text-yellow-400' },
+            '0855': { provider: 'Indosat Ooredoo', card: 'Matrix', color: 'text-yellow-400' },
+            '0856': { provider: 'Indosat Ooredoo', card: 'IM3', color: 'text-yellow-400' },
+            '0857': { provider: 'Indosat Ooredoo', card: 'IM3', color: 'text-yellow-400' },
+            '0858': { provider: 'Indosat Ooredoo', card: 'IM3', color: 'text-yellow-400' },
+            
+            '0817': { provider: 'XL Axiata', card: 'XL Explorer', color: 'text-blue-400' },
+            '0818': { provider: 'XL Axiata', card: 'XL', color: 'text-blue-400' },
+            '0819': { provider: 'XL Axiata', card: 'XL', color: 'text-blue-400' },
+            '0859': { provider: 'XL Axiata', card: 'XL', color: 'text-blue-400' },
+            '0877': { provider: 'XL Axiata', card: 'XL / Prioritas', color: 'text-blue-400' },
+            '0878': { provider: 'XL Axiata', card: 'XL', color: 'text-blue-400' },
+            
+            '0831': { provider: 'Axis', card: 'Axis', color: 'text-purple-400' },
+            '0832': { provider: 'Axis', card: 'Axis', color: 'text-purple-400' },
+            '0838': { provider: 'Axis', card: 'Axis', color: 'text-purple-400' },
+            
+            '0895': { provider: 'Tri (3)', card: 'Three', color: 'text-pink-400' },
+            '0896': { provider: 'Tri (3)', card: 'Three', color: 'text-pink-400' },
+            '0897': { provider: 'Tri (3)', card: 'Three', color: 'text-pink-400' },
+            '0898': { provider: 'Tri (3)', card: 'Three', color: 'text-pink-400' },
+            '0899': { provider: 'Tri (3)', card: 'Three', color: 'text-pink-400' },
+            
+            '0881': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0882': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0883': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0884': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0885': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0886': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0887': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0888': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+            '0889': { provider: 'Smartfren', card: 'Smartfren', color: 'text-rose-400' },
+        };
+
+        const regions = [
+            { city: "Jakarta Barat", province: "DKI Jakarta", lat: -6.1683, lng: 106.7588, isp: "Telkom Astinet" },
+            { city: "Bandung", province: "Jawa Barat", lat: -6.9175, lng: 107.6191, isp: "PT Telekomunikasi Indonesia" },
+            { city: "Surabaya", province: "Jawa Timur", lat: -7.2575, lng: 112.7521, isp: "Indosat IP Core" },
+            { city: "Medan", province: "Sumatera Utara", lat: 3.5952, lng: 98.6722, isp: "PT XL Axiata Tbk" },
+            { city: "Makassar", province: "Sulawesi Selatan", lat: -5.1477, lng: 119.4327, isp: "Telkomsel Backbone" },
+            { city: "Yogyakarta", province: "DI Yogyakarta", lat: -7.7956, lng: 110.3695, isp: "Biznet Networks" },
+            { city: "Semarang", province: "Jawa Tengah", lat: -6.9667, lng: 110.4167, isp: "LinkNet Broadband" },
+            { city: "Denpasar", province: "Bali", lat: -8.6705, lng: 115.2126, isp: "PT Indosat Mega Media" },
+            { city: "Palembang", province: "Sumatera Selatan", lat: -2.9761, lng: 104.7754, isp: "Telkomsel Regional 3" },
+            { city: "Balikpapan", province: "Kalimantan Timur", lat: -1.2654, lng: 116.8312, isp: "Smartfren Telecom ASN" }
+        ];
+
+        const deviceModels = [
+            { brand: "Samsung", model: "Galaxy S24 Ultra", os: "Android 14 (One UI 6.1)" },
+            { brand: "Apple", model: "iPhone 15 Pro Max", os: "iOS 17.4" },
+            { brand: "Xiaomi", model: "Xiaomi 14 Pro", os: "HyperOS 1.0" },
+            { brand: "Oppo", model: "Find X7 Ultra", os: "ColorOS 14" },
+            { brand: "Vivo", model: "X100 Pro", os: "Funtouch OS 14" },
+            { brand: "Infinix", model: "GT 20 Pro", os: "XOS 14" },
+            { brand: "Realme", model: "GT 5 Pro", os: "Realme UI 5" },
+            { brand: "Asus", model: "ROG Phone 8 Pro", os: "Android 14" }
+        ];
+
+        // Global report storage
+        let generatedReport = null;
+
+        // Map setup
+        let map;
+        let currentMarker;
+        let currentCircle;
+
+        function initMap() {
+            // Center of Indonesia
+            map = L.map('map', {
+                zoomControl: false
+            }).setView([-2.5489, 118.0149], 5);
+
+            // Leaflet standard map with dark styling filter (handled in CSS style block)
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            }).addTo(map);
+
+            L.control.zoom({
+                position: 'bottomright'
+            }).addTo(map);
+        }
+
+        window.onload = () => {
+            initMap();
+        };
+
+        // Custom Deterministic Hash Helper
+        function getDeterministicHash(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                hash = str.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            return Math.abs(hash);
+        }
+
+        function formatLog(message, type = 'info') {
+            const time = new Date().toLocaleTimeString();
+            let colorClass = 'text-slate-400';
+            if (type === 'success') colorClass = 'text-emerald-400';
+            if (type === 'error') colorClass = 'text-red-400';
+            if (type === 'warn') colorClass = 'text-amber-400';
+            if (type === 'cyan') colorClass = 'text-cyan-400';
+
+            return `<div class="font-mono text-[11px] leading-tight flex items-start gap-1">
+                <span class="text-slate-600 font-bold shrink-0">[${time}]</span>
+                <span class="${colorClass}">${message}</span>
+            </div>`;
+        }
+
+        function clearConsole() {
+            playBeep(400, 0.08, 'square');
+            document.getElementById('terminal-logs').innerHTML = '<div class="text-slate-500">// Console logs cleared.</div>';
+        }
+
+        function appendLog(htmlContent) {
+            const logsContainer = document.getElementById('terminal-logs');
+            logsContainer.innerHTML += htmlContent;
+            logsContainer.scrollTop = logsContainer.scrollHeight;
+        }
+
+        function startTracking() {
+            playBeep(600, 0.1, 'sine');
+            
+            const countryCode = document.getElementById('country-code').value;
+            let phoneNumberInput = document.getElementById('phone-input').value.trim();
+
+            if (!phoneNumberInput) {
+                // Play warning sound
+                playBeep(220, 0.4, 'triangle');
+                appendLog(formatLog(`ERROR: Masukkan nomor telepon terlebih dahulu! Protocol dihentikan.`, 'error'));
+                return;
+            }
+
+            // Normalisasi nomor telepon
+            let cleanedNumber = phoneNumberInput.replace(/[^\d]/g, '');
+            if (cleanedNumber.startsWith('62')) {
+                cleanedNumber = '0' + cleanedNumber.slice(2);
+            } else if (cleanedNumber.startsWith('+62')) {
+                cleanedNumber = '0' + cleanedNumber.slice(3);
+            } else if (cleanedNumber.startsWith('8')) {
+                cleanedNumber = '0' + cleanedNumber;
+            }
+
+            // Validasi format panjang nomor
+            if (cleanedNumber.length < 8 || cleanedNumber.length > 15) {
+                playBeep(220, 0.4, 'triangle');
+                appendLog(formatLog(`ERROR: Format nomor telepon (${cleanedNumber}) tidak valid atau terlalu pendek!`, 'error'));
+                return;
+            }
+
+            // Lock UI and spin radar icon
+            const btn = document.getElementById('btn-track');
+            const btnText = document.getElementById('btn-text');
+            const radarIcon = document.getElementById('radar-icon');
+            const scanHud = document.getElementById('scanning-hud');
+            
+            btn.disabled = true;
+            btnText.innerText = "PELACAKAN BERLANGSUNG...";
+            radarIcon.classList.add('animate-spin');
+            scanHud.classList.remove('opacity-0');
+
+            // Reset diagnostics display
+            document.getElementById('diag-provider').innerText = "CALCULATING...";
+            document.getElementById('diag-card').innerText = "ALIPZZY MATCHING...";
+            document.getElementById('diag-device').innerText = "INTERCEPTING...";
+            document.getElementById('diag-os').innerText = "PENDING...";
+            document.getElementById('diag-signal').innerText = "LOCKING CELL...";
+            document.getElementById('diag-ip').innerText = "RESOLVING WAN...";
+            
+            // Reset Social footprint
+            document.getElementById('prof-wa').innerText = "CHECKING...";
+            document.getElementById('prof-tele').innerText = "CHECKING...";
+            document.getElementById('prof-leaks').innerText = "CHECKING...";
+            document.getElementById('prof-isp').innerText = "CHECKING...";
+
+            // Dapatkan prefix 4 digit awal (misal 0812)
+            const prefix = cleanedNumber.slice(0, 4);
+            const providerInfo = indonesianPrefixes[prefix];
+
+            appendLog(formatLog(`AlipzzyTrack: Menginisiasi penelusuran port secure: ${countryCode} ${cleanedNumber.slice(1)}...`, 'cyan'));
+
+            // Step-by-step simulated pipeline
+            setTimeout(() => {
+                playBeep(800, 0.05, 'sine');
+                appendLog(formatLog(`Menganalisis database prefix seluler nasional Indonesia...`, 'info'));
+                if (providerInfo) {
+                    appendLog(formatLog(`Prefix teridentifikasi: [${prefix}] dialokasikan untuk operator ${providerInfo.provider} (${providerInfo.card}).`, 'success'));
+                } else {
+                    appendLog(formatLog(`Prefix [${prefix}] tidak masuk dalam database standar Indonesia. Mengaktifkan Mode Interpolasi Global.`, 'warn'));
+                }
+            }, 600);
+
+            setTimeout(() => {
+                playBeep(1000, 0.05, 'sine');
+                appendLog(formatLog(`Mengirim kueri ping SS7 (HLR - Home Location Register) ke MSC gateway...`, 'info'));
+                appendLog(formatLog(`Triangulasi Cell Tower ID terdekat sedang dijalankan...`, 'info'));
+            }, 1400);
+
+            setTimeout(() => {
+                playBeep(1200, 0.08, 'sine');
+                appendLog(formatLog(`Mencegat metadata perangkat (User-Agent Reg Sync)...`, 'cyan'));
+            }, 2100);
+
+            // Target found computation after 3.2 seconds
+            setTimeout(() => {
+                const numHash = getDeterministicHash(cleanedNumber);
+                
+                // 1. Determine region
+                const selectedRegion = regions[numHash % regions.length];
+                const latOffset = ((numHash % 100) / 10000) - 0.005;
+                const lngOffset = (((numHash >> 2) % 100) / 10000) - 0.005;
+                const finalLat = selectedRegion.lat + latOffset;
+                const finalLng = selectedRegion.lng + lngOffset;
+
+                // 2. Determine device
+                const selectedDevice = deviceModels[numHash % deviceModels.length];
+
+                // 3. Determine telemetry details
+                const carrierName = providerInfo ? providerInfo.provider : "Global Network Operator";
+                const cardType = providerInfo ? providerInfo.card : "Virtual Secure Carrier";
+                const signalDb = -50 - (numHash % 42); // e.g. -72dBm
+                const simulatedIp = `103.${(numHash % 199) + 12}.${(numHash % 254)}.${(numHash % 253) + 1}`;
+                
+                // Deterministic social footprints
+                const waStatus = (numHash % 3 !== 0) ? "Registered (Active)" : "Not Detected";
+                const teleStatus = (numHash % 2 === 0) ? "Registered (Active)" : "Not Detected";
+                const leakStatus = (numHash % 4 === 0) ? "Found in 2 Breaches" : "Secured (No leaks)";
+
+                // Update UI Diagnostics panel
+                document.getElementById('diag-provider').innerText = carrierName;
+                document.getElementById('diag-card').innerText = cardType;
+                document.getElementById('diag-device').innerText = `${selectedDevice.brand} ${selectedDevice.model}`;
+                document.getElementById('diag-os').innerText = selectedDevice.os;
+                document.getElementById('diag-signal').innerText = `${signalDb} dBm (LTE/5G Active)`;
+                document.getElementById('diag-ip').innerText = `WAN: ${simulatedIp}`;
+
+                // Update Social Profiles UI
+                document.getElementById('prof-wa').innerText = waStatus;
+                document.getElementById('prof-wa').className = waStatus.includes("Active") ? "font-bold text-emerald-400" : "font-bold text-slate-500";
+                
+                document.getElementById('prof-tele').innerText = teleStatus;
+                document.getElementById('prof-tele').className = teleStatus.includes("Active") ? "font-bold text-emerald-400" : "font-bold text-slate-500";
+                
+                document.getElementById('prof-leaks').innerText = leakStatus;
+                document.getElementById('prof-leaks').className = leakStatus.includes("Breaches") ? "font-bold text-red-400" : "font-bold text-emerald-400";
+                
+                document.getElementById('prof-isp').innerText = selectedRegion.isp;
+
+                // Play success chords (glowing tone sequence)
+                playBeep(1500, 0.15, 'sine');
+                setTimeout(() => playBeep(2000, 0.2, 'sine'), 120);
+
+                // Append Final Logs
+                appendLog(formatLog(`Peta Geolocation Berhasil Dikunci! Lokasi target berada di ${selectedRegion.city}, ${selectedRegion.province}.`, 'success'));
+                appendLog(formatLog(`Akurasi Koordinat: ±15 meter (Satelit GPS Triangulasi).`, 'success'));
+                appendLog(formatLog(`Investigasi AlipzzyTrack Selesai. Laporan telemetri berhasil disusun!`, 'cyan'));
+
+                // Update Coord display
+                document.getElementById('telemetry-coord').innerHTML = `Lat: ${finalLat.toFixed(5)}<br>Lng: ${finalLng.toFixed(5)}<br>Akurasi: ±15 meter<br>City: ${selectedRegion.city}`;
+
+                // Map Manipulation
+                if (currentMarker) map.removeLayer(currentMarker);
+                if (currentCircle) map.removeLayer(currentCircle);
+
+                // Zoom into the locked coordinates
+                map.setView([finalLat, finalLng], 14, {
+                    animate: true,
+                    duration: 1.5
+                });
+
+                // Set circles of precision
+                currentCircle = L.circle([finalLat, finalLng], {
+                    color: '#06b6d4',
+                    fillColor: '#06b6d4',
+                    fillOpacity: 0.12,
+                    radius: 400
+                }).addTo(map);
+
+                // Dynamic radar pulse map icon
+                const pulsingIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div class="radar-pulse w-6 h-6 rounded-full bg-cyan-500 border-2 border-slate-950 flex items-center justify-center shadow-lg shadow-cyan-500/50">
+                             <div class="w-2 h-2 rounded-full bg-cyan-100"></div>
+                           </div>`,
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                });
+
+                currentMarker = L.marker([finalLat, finalLng], { icon: pulsingIcon }).addTo(map);
+
+                // Dynamic popup layout
+                currentMarker.bindPopup(`
+                    <div class="p-1 font-mono text-xs text-slate-900 leading-snug">
+                        <b class="text-cyan-600 block text-sm border-b pb-1 mb-1 font-bold">🎯 TARGET LOCKED</b>
+                        <b>No HP:</b> ${countryCode} ${cleanedNumber.slice(1)}<br>
+                        <b>Lokasi:</b> ${selectedRegion.city}<br>
+                        <b>Device:</b> ${selectedDevice.brand} ${selectedDevice.model}<br>
+                        <b>Operator:</b> ${carrierName}
+                    </div>
+                `).openPopup();
+
+                // Prepare Report Data
+                generatedReport = {
+                    number: `${countryCode} ${cleanedNumber.slice(1)}`,
+                    provider: carrierName,
+                    card: cardType,
+                    device: `${selectedDevice.brand} ${selectedDevice.model}`,
+                    os: selectedDevice.os,
+                    signal: `${signalDb} dBm`,
+                    ip: simulatedIp,
+                    isp: selectedRegion.isp,
+                    coords: `${finalLat.toFixed(6)}, ${finalLng.toFixed(6)}`,
+                    region: `${selectedRegion.city}, ${selectedRegion.province}`,
+                    whatsapp: waStatus,
+                    telegram: teleStatus,
+                    leaks: leakStatus,
+                    timestamp: new Date().toString()
+                };
+
+                // Enable report actions
+                const dlBtn = document.getElementById('btn-download');
+                const notifBox = document.getElementById('notif-box');
+                dlBtn.disabled = false;
+                dlBtn.classList.remove('cursor-not-allowed', 'text-slate-400');
+                dlBtn.classList.add('bg-cyan-600', 'text-white', 'hover:bg-cyan-500', 'border-cyan-500');
+                notifBox.classList.remove('hidden');
+
+                // Unlock UI Elements
+                btn.disabled = false;
+                btnText.innerText = "MULAI PELACAKAN";
+                radarIcon.classList.remove('animate-spin');
+                scanHud.classList.add('opacity-0');
+
+            }, 3200);
+        }
+
+        function downloadReport() {
+            if (!generatedReport) return;
+            playBeep(900, 0.12, 'triangle');
+
+            const textContent = `==========================================================
+              ALIPZZYTRACK TELEMETRY OSINT LOG REPORT
+                     (CONFIDENTIAL & SECURED)
+==========================================================
+Dihasilkan Pada  : ${generatedReport.timestamp}
+Mesin Analisis   : AlipzzyTrack Core Engine v4.8
+
+[INFORMASI DASAR TARGET]
+Nomor Telepon    : ${generatedReport.number}
+Provider Kartu   : ${generatedReport.provider}
+Tipe Kartu       : ${generatedReport.card}
+
+[GEOLOKASI & BTS TRIANGULASI]
+Koordinat GPS    : ${generatedReport.coords}
+Keterangan Kota  : ${generatedReport.region}
+ISP Backbone     : ${generatedReport.isp}
+
+[DEVICE & TELEMETRI JARINGAN]
+Merek / Model HP : ${generatedReport.device}
+Sistem Operasi   : ${generatedReport.os}
+Kekuatan Sinyal  : ${generatedReport.signal}
+IP Address (WAN) : ${generatedReport.ip}
+
+[DIAGNOSIS JEJAK SOSIAL]
+Registrasi WA    : ${generatedReport.whatsapp}
+Registrasi Tele  : ${generatedReport.telegram}
+Riwayat Kebocoran: ${generatedReport.leaks}
+
+==========================================================
+    LAPORAN INI BERSIFAT SIMULATIVE DAN EDUKATIF
+==========================================================`;
+
+            const blob = new Blob([textContent], { type: 'text/plain' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `AlipzzyTrack_Report_${generatedReport.number.replace(/\s+/g, '_')}.txt`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            appendLog(formatLog(`Laporan investigasi sukses diunduh ke penyimpanan lokal.`, 'success'));
+        }
+    </script>
+</body>
+</html>
